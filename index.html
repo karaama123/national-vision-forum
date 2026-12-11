@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MADASHA HIMILO QARAN</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+</head>
+<body>
+<!-- ===================== HTML ===================== -->
+<header><div class="nav">
+  <button class="logo" data-tab="home"><img id="logoImg" alt=""><span id="siteName"></span></button>
+  <nav class="tabs" id="tabs" aria-label="Main"></nav>
+  <button class="btn" id="addBtn"></button>
+  <div class="who" id="who"></div>
+</div></header>
+<section class="hero"><img id="heroImg" alt=""><div><h1 id="heroTitle"></h1><p id="heroText"></p></div></section>
+<main id="view"></main>
+<footer>© <span id="year"></span> <span id="footName"></span>. Discussions reflect members' own views.</footer>
+<div class="modal" id="modal" role="dialog" aria-modal="true"><form class="sheet" id="form"></form></div>
+<div id="toast" role="status"></div>
+
+<script src="script.js"></script>
+</body>
+</html>
