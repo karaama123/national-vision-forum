@@ -40,6 +40,7 @@ const sb=CONFIGURED?supabase.createClient(SUPABASE_URL,SUPABASE_KEY):null;
 let U=null,D={topics:[],research:[],tasks:[],meetings:[],people:[]},MY={likes:new Set(),rsvps:new Set()};
 let S={tab:"home",cat:"All",q:"",open:null,replies:[]};
 const isAdmin=()=>U&&U.role==="admin";
+const canManage=item=>U&&(isAdmin()||U.id===item.author_id);
 const TABS=[["home","Home"],["about","About"],["discuss","Discussions"],["research","Research"],["tasks","Tasks"],["meetings","Meetings"]];
 const ADD={discuss:["+ New topic","topic","m"],research:["+ Add research","research","m"],tasks:["+ New task","task","a"],meetings:["+ Schedule meeting","meeting","a"]};
 
@@ -120,20 +121,20 @@ function vDiscuss(){
   <div><h3>${esc(p.title)}</h3><div class="meta"><span class="tag">${esc(p.cat)}</span><span>${esc(p.author_name)}</span><span>${ago(p.created_at)}</span></div>
   <p class="excerpt">${esc(p.body.slice(0,150))}${p.body.length>150?"…":""}</p>
   ${p.img?`<img src="${esc(p.img)}" alt="" loading="lazy" style="border-radius:10px;max-height:200px;width:100%;object-fit:cover">`:""}
-  <div class="actions"><button class="link ${MY.likes.has(p.id)?'liked':''}" data-like="${p.id}">♥ ${cnt(p.likes)}</button><span>💬 ${cnt(p.replies)} replies</span></div></div></article>`).join(""):`<div class="empty">No topics found. Start one!</div>`);
+  <div class="actions"><button class="link ${MY.likes.has(p.id)?'liked':''}" data-like="${p.id}">♥ ${cnt(p.likes)}</button><span>💬 ${cnt(p.replies)} replies</span>${canManage(p)?`<button class="link" data-edit="topic:${p.id}">✏️ Edit</button>`:""}</div></div></article>`).join(""):`<div class="empty">No topics found. Start one!</div>`);
   $("q").oninput=e=>{S.q=e.target.value;vDiscuss();const n=$("q");n.focus();n.setSelectionRange(S.q.length,S.q.length)};
 }
 function vThread(){
   const p=D.topics.find(x=>x.id===S.open);if(!p){S.open=null;return vDiscuss()}
-  const canDel=U&&(isAdmin()||U.id===p.author_id);
+  const canDel=canManage(p);
   $("view").innerHTML=`<button class="btn ghost" data-back>← Back</button><article class="thread" style="margin-top:12px">
   <div class="meta"><span class="tag">${esc(p.cat)}</span><span>${esc(p.author_name)}</span><span>${ago(p.created_at)}</span></div>
   <h1 style="margin:8px 0">${esc(p.title)}</h1>
   ${p.img?`<img src="${esc(p.img)}" alt="" style="border-radius:10px;max-height:380px;width:100%;object-fit:cover">`:""}
   <p style="white-space:pre-wrap;margin:12px 0">${esc(p.body)}</p>
-  <div class="actions"><button class="link ${MY.likes.has(p.id)?'liked':''}" data-like="${p.id}">♥ ${cnt(p.likes)}</button>${canDel?`<button class="link" data-del="topics:${p.id}">🗑 Delete</button>`:""}</div>
+  <div class="actions"><button class="link ${MY.likes.has(p.id)?'liked':''}" data-like="${p.id}">♥ ${cnt(p.likes)}</button>${canDel?`<button class="link" data-edit="topic:${p.id}">✏️ Edit</button><button class="link" data-del="topics:${p.id}">🗑 Delete</button>`:""}</div>
   <div style="margin-top:16px;border-top:1px solid var(--line);padding-top:14px"><h3 style="margin-bottom:10px">${S.replies.length} replies</h3>
-  ${S.replies.map(r=>`<div class="reply"><img class="avatar" src="${av(r.author_id)}" alt=""><div class="bubble"><div class="meta"><b>${esc(r.author_name)}</b><span>${ago(r.created_at)}</span>${U&&(isAdmin()||U.id===r.author_id)?`<button class="link" style="background:none;color:var(--muted)" data-del="replies:${r.id}">🗑</button>`:""}</div><p style="white-space:pre-wrap">${esc(r.body)}</p></div></div>`).join("")}
+  ${S.replies.map(r=>`<div class="reply"><img class="avatar" src="${av(r.author_id)}" alt=""><div class="bubble"><div class="meta"><b>${esc(r.author_name)}</b><span>${ago(r.created_at)}</span>${canManage(r)?`<button class="link" style="background:none;color:var(--muted)" data-del="replies:${r.id}">🗑</button>`:""}</div><p style="white-space:pre-wrap">${esc(r.body)}</p></div></div>`).join("")}
   ${U?`<div style="display:grid;gap:8px;margin-top:10px"><textarea id="rText" placeholder="Share your view respectfully..."></textarea><button class="btn alt" data-reply="${p.id}" style="justify-self:end">Post reply</button></div>`:`<p class="excerpt"><button class="btn alt sm" data-auth="in">Log in</button> to join the discussion.</p>`}
   </div></article>`;
 }
@@ -141,7 +142,7 @@ function vResearch(){
   $("view").innerHTML=`<h2 class="sec">Research library</h2>`+(D.research.length?`<div class="grid">${D.research.map(r=>`<article class="card">
   ${r.img?`<img class="cover" src="${esc(r.img)}" alt="" loading="lazy">`:""}<span class="tag">${esc(r.tag)}</span><h3 style="margin-top:6px">${esc(r.title)}</h3>
   <div class="meta"><span>${esc(r.author_name)}</span><span>${ago(r.created_at)}</span></div><p class="excerpt">${esc(r.summary)}</p>
-  <div class="actions">${r.link?`<a class="btn alt sm" style="color:#fff;text-decoration:none" href="${esc(r.link)}" target="_blank" rel="noopener">Read paper</a>`:""}${U&&(isAdmin()||U.id===r.author_id)?`<button class="link" data-del="research:${r.id}">🗑</button>`:""}</div></article>`).join("")}</div>`:`<div class="empty">No research yet.</div>`);
+  <div class="actions">${r.link?`<a class="btn alt sm" style="color:#fff;text-decoration:none" href="${esc(r.link)}" target="_blank" rel="noopener">Read paper</a>`:""}${canManage(r)?`<button class="link" data-edit="research:${r.id}">✏️ Edit</button><button class="link" data-del="research:${r.id}">🗑</button>`:""}</div></article>`).join("")}</div>`:`<div class="empty">No research yet.</div>`);
 }
 function vTasks(){
   if(!U)return $("view").innerHTML=`<h2 class="sec">Tasks &amp; submissions</h2><div class="card empty">Members only. <button class="btn alt sm" data-auth="in">Log in</button> to see tasks.</div>`;
@@ -152,34 +153,49 @@ function vTasks(){
   ${t.descr?`<p class="excerpt">${esc(t.descr)}</p>`:""}${t.sub?`<p class="excerpt"><b>Submission:</b> ${link(t.sub)}</p>`:""}
   <div class="actions">${mine&&t.status==="Open"?`<button class="btn sm alt" data-start="${t.id}">Start</button>`:""}
   ${mine&&t.status!=="Submitted"?`<button class="btn sm" data-submit="${t.id}">Submit work</button>`:""}
-  ${isAdmin()?`<button class="link" data-del="tasks:${t.id}">🗑</button>`:""}</div></div>`}).join("")||`<div class="empty">Nothing here</div>`}</div>`).join("")}</div>`;
+  ${isAdmin()?`<button class="link" data-edit="task:${t.id}">✏️ Edit</button><button class="link" data-del="tasks:${t.id}">🗑</button>`:""}</div></div>`}).join("")||`<div class="empty">Nothing here</div>`}</div>`).join("")}</div>`;
 }
 function vMeetings(){
   const up=upcoming(),past=D.meetings.filter(m=>m.date<today()).reverse();
   const card=(m,p)=>`<div class="card"><h3>${esc(m.title)}</h3><div class="meta"><span>📅 ${fmt(m.date)} · ${esc(m.time)}</span><span>📍 ${esc(m.place)}</span></div>
   <p class="excerpt"><b>Agenda:</b> ${esc(m.agenda)}</p><div class="actions">
   ${p?"":`<button class="btn sm ${MY.rsvps.has(m.id)?'ghost':'alt'}" data-rsvp="${m.id}">${MY.rsvps.has(m.id)?"✓ You're going":"I'll attend"}</button>`}
-  <span>👥 ${cnt(m.rsvps)} attending</span>${isAdmin()?`<button class="link" data-del="meetings:${m.id}">🗑</button>`:""}</div></div>`;
+  <span>👥 ${cnt(m.rsvps)} attending</span>${isAdmin()?`<button class="link" data-edit="meeting:${m.id}">✏️ Edit</button><button class="link" data-del="meetings:${m.id}">🗑</button>`:""}</div></div>`;
   $("view").innerHTML=`<h2 class="sec">Upcoming meetings</h2><div class="grid">${up.map(m=>card(m)).join("")||`<div class="empty">No upcoming meetings.</div>`}</div>
   ${past.length?`<h2 class="sec" style="margin-top:24px">Past meetings</h2><div class="grid">${past.map(m=>card(m,1)).join("")}</div>`:""}`;
 }
 
 /* ---------- 6) Forms (modal) ---------- */
 const F={
- topic:{t:"New topic",f:[["title","Title"],["cat","Category","select",CFG.cats],["body","Your argument or question","textarea"],["img","Image URL (optional)"]]},
- research:{t:"Add research",f:[["title","Title"],["tag","Topic","select",CFG.cats],["summary","Summary","textarea"],["link","Link to paper (optional)"],["img","Cover image URL (optional)"]]},
- task:{t:"New task",f:[["title","Task"],["descr","Details","textarea"],["assignee_id","Assign to","select","people"],["due","Due date","date"]]},
- meeting:{t:"Schedule meeting",f:[["title","Meeting title"],["date","Date","date"],["time","Time","time"],["place","Place or online link"],["agenda","Agenda","textarea"]]},
+ topic:{t:"New topic",et:"Edit topic",f:[["title","Title"],["cat","Category","select",CFG.cats],["body","Your argument or question","textarea"],["img","Image URL (optional)"]]},
+ research:{t:"Add research",et:"Edit research",f:[["title","Title"],["tag","Topic","select",CFG.cats],["summary","Summary","textarea"],["link","Link to paper (optional)"],["img","Cover image URL (optional)"]]},
+ task:{t:"New task",et:"Edit task",f:[["title","Task"],["descr","Details","textarea"],["assignee_id","Assign to","select","people"],["due","Due date","date"]]},
+ meeting:{t:"Schedule meeting",et:"Edit meeting",f:[["title","Meeting title"],["date","Date","date"],["time","Time","time"],["place","Place or online link"],["agenda","Agenda","textarea"]]},
  submit:{t:"Submit your work",f:[["sub","Link or short note","textarea"]]}
 };
 let FT=null,FID=null;
 function openModal(html){$("form").innerHTML=html;$("modal").classList.add("open");const i=$("form").querySelector("input,textarea,select");if(i)i.focus()}
+function getItemForEdit(type,id){
+  if(type==="topic")return D.topics.find(x=>String(x.id)===String(id));
+  if(type==="research")return D.research.find(x=>String(x.id)===String(id));
+  if(type==="task")return D.tasks.find(x=>String(x.id)===String(id));
+  if(type==="meeting")return D.meetings.find(x=>String(x.id)===String(id));
+  return null;
+}
 function openForm(type,id){
   if(!U)return openAuth("in");
-  FT=type;FID=id;const d=F[type];
+  FT=type;FID=id??null;const d=F[type];
+  const existing=FID!==null?getItemForEdit(type,FID):null;
+  const heading=existing&&d.et?d.et:d.t;
   const opts=o=>(o==="people"?D.people.map(p=>[p.id,p.name]):o.map(x=>[x,x])).map(([v,l])=>`<option value="${esc(v)}">${esc(l)}</option>`).join("");
-  openModal(`<h2>${d.t}</h2>`+d.f.map(([k,l,t,o])=>`<label for="f_${k}">${l}</label>`+(t==="textarea"?`<textarea id="f_${k}"></textarea>`:t==="select"?`<select id="f_${k}">${opts(o)}</select>`:`<input id="f_${k}" type="${t||'text'}">`)).join("")+
+  openModal(`<h2>${heading}</h2>`+d.f.map(([k,l,t,o])=>`<label for="f_${k}">${l}</label>`+(t==="textarea"?`<textarea id="f_${k}"></textarea>`:t==="select"?`<select id="f_${k}">${opts(o)}</select>`:`<input id="f_${k}" type="${t||'text'}">`)).join("")+
   `<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn alt">Save</button></div>`);
+  if(existing){
+    d.f.forEach(([k])=>{
+      const el=$("f_"+k);
+      if(el&&existing[k]!==undefined&&existing[k]!==null)el.value=String(existing[k]);
+    });
+  }
 }
 function openAuth(mode){
   FT="auth";const up=mode==="up";$("form").dataset.mode=mode;
@@ -200,10 +216,22 @@ $("form").onsubmit=async e=>{
     const v={};F[FT].f.forEach(([k])=>v[k]=$("f_"+k).value.trim());
     if(!v[F[FT].f[0][0]])return toast("Please fill in the required fields.");
     let r;
-    if(FT==="topic")r=await sb.from("topics").insert({...v,img:v.img||null,author_name:U.name});
-    if(FT==="research")r=await sb.from("research").insert({...v,author_name:U.name});
-    if(FT==="task"){const p=D.people.find(x=>x.id===v.assignee_id);r=await sb.from("tasks").insert({title:v.title,descr:v.descr,assignee_id:v.assignee_id||null,assignee_name:p?p.name:null,due:v.due||null})}
-    if(FT==="meeting")r=await sb.from("meetings").insert(v);
+    if(FT==="topic"){
+      const payload={...v,img:v.img||null};
+      r=FID!==null?await sb.from("topics").update(payload).eq("id",FID):await sb.from("topics").insert({...payload,author_name:U.name});
+    }
+    if(FT==="research"){
+      const payload={...v,img:v.img||null,link:v.link||null};
+      r=FID!==null?await sb.from("research").update(payload).eq("id",FID):await sb.from("research").insert({...payload,author_name:U.name});
+    }
+    if(FT==="task"){
+      const p=D.people.find(x=>x.id===v.assignee_id);
+      const payload={title:v.title,descr:v.descr,assignee_id:v.assignee_id||null,assignee_name:p?p.name:null,due:v.due||null};
+      r=FID!==null?await sb.from("tasks").update(payload).eq("id",FID):await sb.from("tasks").insert(payload);
+    }
+    if(FT==="meeting"){
+      r=FID!==null?await sb.from("meetings").update(v).eq("id",FID):await sb.from("meetings").insert(v);
+    }
     if(FT==="submit")r=await sb.from("tasks").update({sub:v.sub,status:"Submitted"}).eq("id",FID);
     if(r.error)return toast(r.error.message);
     $("modal").classList.remove("open");await load();render();toast("Saved");
@@ -228,6 +256,7 @@ document.addEventListener("click",async e=>{
   if(x=c("[data-cat]")){S.cat=x.dataset.cat;return render()}
   if(x=c("[data-like]")){e.stopPropagation();if(!U)return openAuth("in");const id=+x.dataset.like;
     return act(MY.likes.has(id)?sb.from("likes").delete().eq("topic_id",id).eq("user_id",U.id):sb.from("likes").insert({topic_id:id}))}
+  if(x=c("[data-edit]")){e.stopPropagation();const[type,id]=x.dataset.edit.split(":");return openForm(type,id)}
   if(x=c("[data-del]")){if(!confirm("Delete this item?"))return;const[k,id]=x.dataset.del.split(":");if(k==="topics")S.open=null;return act(sb.from(k).delete().eq("id",id))}
   if(c("[data-back]")){S.open=null;return render()}
   if(x=c("[data-reply]")){const tx=$("rText").value.trim();if(!tx)return $("rText").focus();
