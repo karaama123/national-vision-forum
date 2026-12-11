@@ -39,10 +39,29 @@ const CONFIGURED=!SUPABASE_URL.includes("PASTE")&&!SUPABASE_KEY.includes("PASTE"
 const sb=CONFIGURED?supabase.createClient(SUPABASE_URL,SUPABASE_KEY):null;
 let U=null,D={topics:[],research:[],tasks:[],meetings:[],people:[]},MY={likes:new Set(),rsvps:new Set()};
 let S={tab:"home",cat:"All",q:"",open:null,replies:[]};
-const isAdmin=()=>U&&U.role==="admin";
-const canManage=item=>U&&(isAdmin()||U.id===item.author_id);
+
+const MODULES=[
+  ["discuss","Discussions"],
+  ["research","Research"],
+  ["tasks","Tasks"],
+  ["meetings","Meetings"]
+];
+
+const isAdmin=()=>Boolean(U&&U.role==="admin");
+const getMods=person=>Array.isArray(person&&person.allowed_modules)?person.allowed_modules:[];
+const hasMod=mod=>Boolean(U&&(isAdmin()||getMods(U).includes(mod)));
+const canManage=item=>Boolean(U&&(isAdmin()||U.id===item.author_id));
+const canManageModuleItem=(item,mod)=>Boolean(U&&(isAdmin()||hasMod(mod)||U.id===item.author_id));
+
 const TABS=[["home","Home"],["about","About"],["discuss","Discussions"],["research","Research"],["tasks","Tasks"],["meetings","Meetings"]];
-const ADD={discuss:["+ New topic","topic","m"],research:["+ Add research","research","m"],tasks:["+ New task","task","a"],meetings:["+ Schedule meeting","meeting","a"]};
+const ADD={discuss:["+ New topic","topic","m"],research:["+ Add research","research","mod"],tasks:["+ New task","task","mod"],meetings:["+ Schedule meeting","meeting","mod"]};
+function canAddTab(tabKey){
+  const a=ADD[tabKey];
+  if(!a||!U)return false;
+  if(a[2]==="m")return true;
+  if(a[2]==="mod")return hasMod(tabKey);
+  return isAdmin();
+}
 
 /* ---------- 4) Load data from the database ---------- */
 async function load(){
@@ -51,7 +70,7 @@ async function load(){
     sb.from("research").select("*").order("created_at",{ascending:false}),
     sb.from("tasks").select("*").order("due"),
     sb.from("meetings").select("*, rsvps(count)").order("date"),
-    sb.from("profiles").select("id,name")];
+    sb.from("profiles").select("*").order("name")];
   if(U){q.push(sb.from("likes").select("topic_id").eq("user_id",U.id),sb.from("rsvps").select("meeting_id").eq("user_id",U.id))}
   const r=await Promise.all(q),bad=r.find(x=>x.error&&x.error.code!=="42501");
   if(bad)toast("Database error: "+bad.error.message,10000);
@@ -68,7 +87,7 @@ async function setUser(session){
     if(error)toast("Profile error: "+error.message,10000);
     else if(!data)toast("No profile row found for this account. Check the profiles table.",10000);
     const md=session.user.user_metadata||{};
-    U=data||{id:session.user.id,name:md.name||session.user.email,role:"member"};
+    U=data||{id:session.user.id,name:md.name||session.user.email,role:"member",allowed_modules:[]};
   }
   await load();
   if(my===setSeq)render();
@@ -84,10 +103,12 @@ async function init(){
 }
 function go(t){S.tab=t;S.open=null;S.cat="All";S.q="";render();window.scrollTo({top:0})}
 function render(){
-  $("tabs").innerHTML=TABS.map(([k,l])=>`<button data-tab="${k}" class="${S.tab===k?'active':''}">${l}</button>`).join("");
-  const a=ADD[S.tab],show=a&&(a[2]==="m"||isAdmin());$("addBtn").style.display=show?"":"none";if(a)$("addBtn").textContent=a[0];
-  $("who").innerHTML=U?`<span>${esc(U.name)}</span>${isAdmin()?'<span class="role">admin</span>':''}<button class="btn ghost sm" data-logout>Log out</button>`:`<button class="btn ghost sm" data-auth="in">Log in</button><button class="btn sm" data-auth="up">Join</button>`;
-  ({home:vHome,about:vAbout,discuss:vDiscuss,research:vResearch,tasks:vTasks,meetings:vMeetings})[S.tab]();
+  const allTabs=isAdmin()?[...TABS,["users","Users & Roles"]]:TABS;
+  if(!isAdmin()&&S.tab==="users")S.tab="home";
+  $("tabs").innerHTML=allTabs.map(([k,l])=>`<button data-tab="${k}" class="${S.tab===k?'active':''}">${l}</button>`).join("");
+  const a=ADD[S.tab],show=a&&canAddTab(S.tab);$("addBtn").style.display=show?"":"none";if(a)$("addBtn").textContent=a[0];
+  $("who").innerHTML=U?`<span>${esc(U.name)}</span>${isAdmin()?'<span class="role">admin</span>':getMods(U).length?`<span class="role">${esc(getMods(U).join(", "))}</span>`:''}<button class="btn ghost sm" data-logout>Log out</button>`:`<button class="btn ghost sm" data-auth="in">Log in</button><button class="btn sm" data-auth="up">Join</button>`;
+  ({home:vHome,about:vAbout,discuss:vDiscuss,research:vResearch,tasks:vTasks,meetings:vMeetings,users:vUsers})[S.tab]();
 }
 
 /* ---------- 5) Views ---------- */
@@ -139,30 +160,52 @@ function vThread(){
   </div></article>`;
 }
 function vResearch(){
-  $("view").innerHTML=`<h2 class="sec">Research library</h2>`+(D.research.length?`<div class="grid">${D.research.map(r=>`<article class="card">
+  $("view").innerHTML=`<h2 class="sec">Research library</h2>`+(D.research.length?`<div class="grid">${D.research.map(r=>{const mgr=canManageModuleItem(r,"research");return`<article class="card">
   ${r.img?`<img class="cover" src="${esc(r.img)}" alt="" loading="lazy">`:""}<span class="tag">${esc(r.tag)}</span><h3 style="margin-top:6px">${esc(r.title)}</h3>
   <div class="meta"><span>${esc(r.author_name)}</span><span>${ago(r.created_at)}</span></div><p class="excerpt">${esc(r.summary)}</p>
-  <div class="actions">${r.link?`<a class="btn alt sm" style="color:#fff;text-decoration:none" href="${esc(r.link)}" target="_blank" rel="noopener">Read paper</a>`:""}${canManage(r)?`<button class="link" data-edit="research:${r.id}">✏️ Edit</button><button class="link" data-del="research:${r.id}">🗑</button>`:""}</div></article>`).join("")}</div>`:`<div class="empty">No research yet.</div>`);
+  <div class="actions">${r.link?`<a class="btn alt sm" style="color:#fff;text-decoration:none" href="${esc(r.link)}" target="_blank" rel="noopener">Read paper</a>`:""}${mgr?`<button class="link" data-edit="research:${r.id}">✏️ Edit</button><button class="link" data-del="research:${r.id}">🗑</button>`:""}</div></article>`}).join("")}</div>`:`<div class="empty">No research yet.</div>`);
 }
 function vTasks(){
   if(!U)return $("view").innerHTML=`<h2 class="sec">Tasks &amp; submissions</h2><div class="card empty">Members only. <button class="btn alt sm" data-auth="in">Log in</button> to see tasks.</div>`;
   const st=["Open","In progress","Submitted"];
   $("view").innerHTML=`<h2 class="sec">Tasks &amp; submissions</h2><div class="cols">${st.map(s=>`<div class="col"><h3>${s} (${D.tasks.filter(t=>t.status===s).length})</h3>
-  ${D.tasks.filter(t=>t.status===s).map(t=>{const mine=isAdmin()||t.assignee_id===U.id;return`<div class="card"><h3>${esc(t.title)}</h3>
+  ${D.tasks.filter(t=>t.status===s).map(t=>{const mine=isAdmin()||hasMod("tasks")||t.assignee_id===U.id;return`<div class="card"><h3>${esc(t.title)}</h3>
   <div class="meta"><span>👤 ${esc(t.assignee_name||"Unassigned")}</span><span class="tag ${t.status!=="Submitted"&&t.due<today()?'warn':''}">Due ${fmt(t.due)}</span></div>
   ${t.descr?`<p class="excerpt">${esc(t.descr)}</p>`:""}${t.sub?`<p class="excerpt"><b>Submission:</b> ${link(t.sub)}</p>`:""}
   <div class="actions">${mine&&t.status==="Open"?`<button class="btn sm alt" data-start="${t.id}">Start</button>`:""}
   ${mine&&t.status!=="Submitted"?`<button class="btn sm" data-submit="${t.id}">Submit work</button>`:""}
-  ${isAdmin()?`<button class="link" data-edit="task:${t.id}">✏️ Edit</button><button class="link" data-del="tasks:${t.id}">🗑</button>`:""}</div></div>`}).join("")||`<div class="empty">Nothing here</div>`}</div>`).join("")}</div>`;
+  ${isAdmin()||hasMod("tasks")?`<button class="link" data-edit="task:${t.id}">✏️ Edit</button><button class="link" data-del="tasks:${t.id}">🗑</button>`:""}</div></div>`}).join("")||`<div class="empty">Nothing here</div>`}</div>`).join("")}</div>`;
 }
 function vMeetings(){
   const up=upcoming(),past=D.meetings.filter(m=>m.date<today()).reverse();
+  const mgr=hasMod("meetings");
   const card=(m,p)=>`<div class="card"><h3>${esc(m.title)}</h3><div class="meta"><span>📅 ${fmt(m.date)} · ${esc(m.time)}</span><span>📍 ${esc(m.place)}</span></div>
   <p class="excerpt"><b>Agenda:</b> ${esc(m.agenda)}</p><div class="actions">
   ${p?"":`<button class="btn sm ${MY.rsvps.has(m.id)?'ghost':'alt'}" data-rsvp="${m.id}">${MY.rsvps.has(m.id)?"✓ You're going":"I'll attend"}</button>`}
-  <span>👥 ${cnt(m.rsvps)} attending</span>${isAdmin()?`<button class="link" data-edit="meeting:${m.id}">✏️ Edit</button><button class="link" data-del="meetings:${m.id}">🗑</button>`:""}</div></div>`;
+  <span>👥 ${cnt(m.rsvps)} attending</span>${mgr?`<button class="link" data-edit="meeting:${m.id}">✏️ Edit</button><button class="link" data-del="meetings:${m.id}">🗑</button>`:""}</div></div>`;
   $("view").innerHTML=`<h2 class="sec">Upcoming meetings</h2><div class="grid">${up.map(m=>card(m)).join("")||`<div class="empty">No upcoming meetings.</div>`}</div>
   ${past.length?`<h2 class="sec" style="margin-top:24px">Past meetings</h2><div class="grid">${past.map(m=>card(m,1)).join("")}</div>`:""}`;
+}
+function vUsers(){
+  if(!isAdmin())return go("home");
+  $("view").innerHTML=`<div class="toolbar"><h2 class="sec" style="margin:0">Users &amp; Module Permissions</h2><button class="btn alt sm" data-create-user>+ Create user</button></div>
+  <p class="excerpt" style="margin-bottom:14px">Samee akoon cusub ama u xulo qayb (module) gaar ah xubnaha jira si ay wax ugu soo geliyaan oo u maamulaan.</p>
+  <div class="grid">${D.people.map(person=>{
+    const role=person.role||"member";
+    const mods=getMods(person);
+    return`<article class="card">
+      <div style="display:flex;gap:10px;align-items:center;margin-bottom:10px">
+        <img class="avatar" src="${av(person.id)}" alt="">
+        <div>
+          <h3 style="margin:0">${esc(person.name||"Unnamed member")}</h3>
+          <div class="meta"><span class="tag ${role==='admin'?'warn':''}">${esc(role)}</span><span>${role==='admin'?'All modules':mods.length?esc(mods.join(", ")):'No extra modules'}</span></div>
+        </div>
+      </div>
+      <div class="actions">
+        <button class="btn alt sm" data-perm="${esc(person.id)}">Manage permissions</button>
+      </div>
+    </article>`;
+  }).join("")||`<div class="empty">No users found.</div>`}</div>`;
 }
 
 /* ---------- 6) Forms (modal) ---------- */
@@ -203,6 +246,49 @@ function openAuth(mode){
   <label for="a_email">Email</label><input id="a_email" type="email" autocomplete="email"><label for="a_pass">Password</label><input id="a_pass" type="password" minlength="6" autocomplete="${up?'new-password':'current-password'}">
   <div style="display:flex;gap:8px;justify-content:space-between;align-items:center;margin-top:8px"><button type="button" class="btn ghost sm" data-auth="${up?'in':'up'}">${up?"I have an account":"Create account"}</button><button class="btn alt">${up?"Join":"Log in"}</button></div>`);
 }
+function openCreateUserModal(){
+  if(!isAdmin())return toast("Admin access required.");
+  FT="create_user";FID=null;
+  openModal(`<h2>Create New User</h2>
+    <label for="cu_name">Full name</label><input id="cu_name" required>
+    <label for="cu_email">Email</label><input id="cu_email" type="email" required>
+    <label for="cu_pass">Temporary password (min 6 chars)</label><input id="cu_pass" type="password" minlength="6" required>
+    <label for="cu_role">Role</label>
+    <select id="cu_role">
+      <option value="member">member</option>
+      <option value="admin">admin</option>
+    </select>
+    <div style="margin-top:6px">
+      <label>Allowed modules (for member — or pick one module)</label>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px">
+        ${MODULES.map(([k,l])=>`<label style="display:flex;align-items:center;gap:6px;font-weight:400"><input type="checkbox" class="cu_mod" value="${esc(k)}" style="width:auto"> ${esc(l)} (${esc(k)})</label>`).join("")}
+      </div>
+    </div>
+    <p class="excerpt" style="font-size:.82rem">Fii gaar ah: haddii Supabase uu leeyahay email confirmation, isticmaalaha cusub ayaa xaqiijinaya email-kiisa, kadibna wuxuu toos u helayaa role-ka iyo module-yada aad u xushay.</p>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn alt">Create user</button></div>`);
+}
+function openPermissionsModal(userId){
+  if(!isAdmin())return toast("Admin access required.");
+  const person=D.people.find(x=>String(x.id)===String(userId));
+  if(!person)return toast("User not found.");
+  FT="permissions";FID=person.id;
+  const role=person.role||"member";
+  const mods=getMods(person);
+  openModal(`<h2>Permissions: ${esc(person.name||"User")}</h2>
+    <label for="pm_role">Role</label>
+    <select id="pm_role">
+      <option value="member" ${role==="member"?"selected":""}>member</option>
+      <option value="admin" ${role==="admin"?"selected":""}>admin (full access)</option>
+    </select>
+    <div style="margin-top:6px">
+      <label>Allowed modules (qofku wuxuu ku soo darin/maamuli karaa qaybaha la calaamadeeyo)</label>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px">
+        ${MODULES.map(([k,l])=>`<label style="display:flex;align-items:center;gap:6px;font-weight:400"><input type="checkbox" class="pm_mod" value="${esc(k)}" ${mods.includes(k)?"checked":""} style="width:auto"> ${esc(l)} (${esc(k)})</label>`).join("")}
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn alt">Save permissions</button></div>`);
+}
+
 $("form").onsubmit=async e=>{
   e.preventDefault();const btn=e.submitter;if(btn)btn.disabled=true;
   try{
@@ -212,6 +298,43 @@ $("form").onsubmit=async e=>{
       if(r.error)return toast(r.error.message);
       $("modal").classList.remove("open");
       return toast(up&&!r.data.session?"Check your email to confirm your account.":"Welcome!");
+    }
+    if(FT==="create_user"){
+      if(!isAdmin())return toast("Admin access required.");
+      const name=$("cu_name").value.trim();
+      const email=$("cu_email").value.trim();
+      const password=$("cu_pass").value;
+      const role=$("cu_role").value;
+      const allowed_modules=role==="admin"?MODULES.map(([k])=>k):[...document.querySelectorAll(".cu_mod:checked")].map(x=>x.value);
+      if(!name||!email||password.length<6)return toast("Fadlan buuxi magaca, email-ka, iyo password ugu yaraan 6 xaraf ah.");
+      const adminSession=await sb.auth.getSession();
+      const prevSession=adminSession.data.session;
+      const signUpRes=await sb.auth.signUp({
+        email,
+        password,
+        options:{data:{name,role,allowed_modules}}
+      });
+      if(signUpRes.error)return toast(signUpRes.error.message);
+      const newUserId=signUpRes.data&&signUpRes.data.user&&signUpRes.data.user.id;
+      if(newUserId){
+        await sb.from("profiles").upsert({id:newUserId,name,role,allowed_modules},{onConflict:"id"});
+      }
+      if(prevSession&&prevSession.access_token&&prevSession.refresh_token){
+        await sb.auth.setSession({access_token:prevSession.access_token,refresh_token:prevSession.refresh_token});
+      }
+      $("modal").classList.remove("open");
+      await load();render();
+      return toast("User waa la abuuray oo permissions-kiisii waa la dejiyay.");
+    }
+    if(FT==="permissions"){
+      if(!isAdmin())return toast("Admin access required.");
+      const role=$("pm_role").value;
+      const allowed_modules=role==="admin"?MODULES.map(([k])=>k):[...document.querySelectorAll(".pm_mod:checked")].map(x=>x.value);
+      const r=await sb.from("profiles").update({role,allowed_modules}).eq("id",FID);
+      if(r.error)return toast(r.error.message);
+      $("modal").classList.remove("open");
+      await load();render();
+      return toast("Permissions updated");
     }
     const v={};F[FT].f.forEach(([k])=>v[k]=$("f_"+k).value.trim());
     if(!v[F[FT].f[0][0]])return toast("Please fill in the required fields.");
@@ -244,6 +367,8 @@ document.addEventListener("click",async e=>{
   const t=e.target,c=s=>t.closest(s);let x;
   if(x=c("[data-tab]"))return go(x.dataset.tab);
   if(c("#addBtn"))return openForm(ADD[S.tab][1]);
+  if(c("[data-create-user]"))return openCreateUserModal();
+  if(x=c("[data-perm]"))return openPermissionsModal(x.dataset.perm);
   if(x=c("[data-auth]"))return openAuth(x.dataset.auth);
   if(c("[data-logout]")){
     try{await sb.auth.signOut({scope:"global"})}catch(_){}
