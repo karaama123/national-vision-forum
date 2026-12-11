@@ -44,6 +44,180 @@ textarea{min-height:90px;resize:vertical}
 .modal{position:fixed;inset:0;background:rgba(20,33,61,.6);display:none;align-items:center;justify-content:center;z-index:50;padding:16px}
 .modal.open{display:flex}.sheet{background:#fff;border-radius:var(--r);padding:22px;width:100%;max-width:520px;display:grid;gap:8px;max-height:90vh;overflow:auto}
 .sheet label{font-weight:600;font-size:.9rem}
+/* ---------- Topbar, Users Tab, Hover & Smooth Animations ---------- */
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes gentlePulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(217, 119, 6, 0.25);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(217, 119, 6, 0);
+  }
+}
+
+@keyframes sheenSweep {
+  0% {
+    transform: translateX(-130%) skewX(-20deg);
+  }
+  100% {
+    transform: translateX(230%) skewX(-20deg);
+  }
+}
+
+/* Muuqaalka jilicsan markuu view-ga ama kaadhadhku soo baxaan */
+#view > * {
+  animation: fadeSlideUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.card,
+.post,
+.reply {
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 0.2s ease;
+}
+
+.card:hover,
+.post:hover {
+  transform: translateY(-2px);
+}
+
+/* Topbar iyo tab-yada */
+.topbar {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  overflow: visible;
+}
+
+.tabs button {
+  position: relative;
+  overflow: hidden;
+  white-space: nowrap;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+              background 0.18s ease,
+              color 0.18s ease,
+              border-color 0.18s ease,
+              box-shadow 0.18s ease;
+}
+
+.tabs button::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 45%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.32), transparent);
+  transform: translateX(-150%) skewX(-20deg);
+  pointer-events: none;
+}
+
+.tabs button:hover {
+  transform: translateY(-1.5px);
+}
+
+.tabs button:hover::after {
+  animation: sheenSweep 0.65s ease forwards;
+}
+
+.tabs button:active {
+  transform: translateY(0) scale(0.97);
+}
+
+/* Tab-ka Users & Roles */
+.tabs button[data-tab="users"] {
+  border: 1px solid rgba(217, 119, 6, 0.35);
+  background: rgba(217, 119, 6, 0.08);
+  color: #b45309;
+  font-weight: 600;
+  animation: gentlePulse 2.8s infinite ease-in-out;
+}
+
+.tabs button[data-tab="users"]:hover {
+  background: rgba(217, 119, 6, 0.16);
+  border-color: rgba(217, 119, 6, 0.65);
+  box-shadow: 0 6px 16px rgba(217, 119, 6, 0.18);
+  animation-play-state: paused;
+}
+
+.tabs button[data-tab="users"].active {
+  background: var(--acc, #d97706);
+  color: #fff;
+  border-color: var(--acc, #d97706);
+  animation: none;
+}
+
+/* Hover & animation-ka calaamadda admin */
+#who .role {
+  display: inline-flex;
+  align-items: center;
+  cursor: default;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 0.2s ease,
+              filter 0.2s ease;
+}
+
+#who .role:hover {
+  transform: translateY(-1.5px) scale(1.05);
+  filter: brightness(1.06);
+  box-shadow: 0 6px 14px rgba(217, 119, 6, 0.28);
+}
+
+/* Hover & animation-ka Log in, Join, iyo Log out */
+#who button[data-auth],
+#who button[data-logout] {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+              background 0.18s ease,
+              color 0.18s ease,
+              border-color 0.18s ease,
+              box-shadow 0.18s ease;
+}
+
+#who button[data-auth]:hover,
+#who button[data-logout]:hover {
+  transform: translateY(-1.5px);
+  box-shadow: 0 6px 14px rgba(15, 23, 42, 0.16);
+}
+
+#who button[data-auth]:active,
+#who button[data-logout]:active {
+  transform: translateY(0) scale(0.97);
+}
+
+#who button[data-logout]:hover {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #fff;
+  box-shadow: 0 6px 16px rgba(220, 38, 38, 0.26);
+}
+
+/* Xurmeynta qofka aan rabin dhaqdhaqaaq badan */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:999px;z-index:60;display:none;max-width:90vw}
 footer{text-align:center;color:var(--muted);padding:30px 18px;font-size:.9rem}
 @media(max-width:760px){.cols,.about{grid-template-columns:1fr}}
